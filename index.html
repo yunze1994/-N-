@@ -508,14 +508,37 @@ const TASK_ENCOURAGEMENTS = [
   '一步一个脚印，很棒！',
 ];
 
-function dailySeed() {
-  const d = new Date();
-  return d.getFullYear() * 10000 + (d.getMonth()+1) * 100 + d.getDate();
-}
-
 function dailyMessage() {
-  const seed = dailySeed();
-  return MORNING_GREETINGS[seed % MORNING_GREETINGS.length];
+  const today = todayStr();
+  let queue, lastDate;
+  try {
+    queue = JSON.parse(localStorage.greetingQueue || '[]');
+    lastDate = localStorage.greetingDate || '';
+  } catch(e) { queue = []; lastDate = ''; }
+
+  // New day: pop next from queue
+  if (lastDate !== today) {
+    if (queue.length === 0) {
+      // Refill queue with fresh shuffle, avoiding yesterday's message
+      const lastMsg = localStorage.greetingLast || '';
+      let pool = MORNING_GREETINGS.filter(m => m !== lastMsg);
+      if (pool.length === 0) pool = [...MORNING_GREETINGS];
+      // Fisher-Yates shuffle
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      queue = pool;
+    }
+    const msg = queue.shift();
+    localStorage.greetingQueue = JSON.stringify(queue);
+    localStorage.greetingDate = today;
+    localStorage.greetingLast = msg;
+    return msg;
+  }
+
+  // Same day: return last shown message
+  return localStorage.greetingLast || MORNING_GREETINGS[0];
 }
 
 function hourlyGreeting() {
