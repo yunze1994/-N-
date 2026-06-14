@@ -47,8 +47,8 @@ body {
   padding-top: calc(12px + env(safe-area-inset-top, 0px));
   display: flex; align-items: center; justify-content: space-between;
   position: sticky; top: 0; z-index: 100;
-  background: rgba(242,242,247,0.8);
-  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  background: rgba(242,242,247,0.55);
+  backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%);
 }
 .status-bar .date-display { font-size: 13px; color: var(--secondary); font-weight: 500; }
 .status-bar .weekday { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
@@ -65,6 +65,45 @@ body {
 }
 .section-header h2 { font-size: 28px; font-weight: 700; letter-spacing: -0.5px; }
 .section-header .subtitle { font-size: 14px; color: var(--secondary); margin-top: 2px; }
+
+/* Greeting Card */
+.greeting-card {
+  background: linear-gradient(135deg, rgba(255,255,255,0.75), rgba(255,255,255,0.45));
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-radius: var(--radius);
+  padding: 20px 18px;
+  margin-bottom: 14px;
+  border: 0.5px solid rgba(255,255,255,0.6);
+  box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+  overflow: hidden;
+  position: relative;
+}
+.greeting-card::after {
+  content: ''; position: absolute; top: -20px; right: -20px;
+  width: 80px; height: 80px; border-radius: 50%;
+  background: rgba(255,255,255,0.3);
+}
+.greeting-card .greeting-time {
+  font-size: 15px; font-weight: 600; color: var(--blue);
+  margin-bottom: 4px;
+}
+.greeting-card .greeting-text {
+  font-size: 14px; color: var(--secondary);
+  line-height: 1.5;
+  max-width: 85%;
+}
+.greeting-card .celebration {
+  margin-top: 10px; padding-top: 10px;
+  border-top: 0.5px solid rgba(0,0,0,0.06);
+  font-size: 15px; font-weight: 600; color: var(--green);
+  display: none;
+}
+.greeting-card .celebration.show { display: block; animation: bounceIn 0.5s ease; }
+@keyframes bounceIn {
+  0% { transform: scale(0.8); opacity: 0; }
+  50% { transform: scale(1.05); }
+  100% { transform: scale(1); opacity: 1; }
+}
 
 /* Goal Card */
 .goal-card {
@@ -146,12 +185,13 @@ body {
 }
 .fab:active { transform: scale(0.9); opacity: 0.8; }
 
-/* Tab Bar */
+/* Tab Bar — 玻璃透明效果 */
 .tab-bar {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
-  background: rgba(249,249,249,0.85);
-  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-  border-top: 0.5px solid rgba(0,0,0,0.1);
+  background: rgba(255,255,255,0.50);
+  backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%);
+  border-top: 0.5px solid rgba(255,255,255,0.5);
+  box-shadow: 0 -4px 20px rgba(0,0,0,0.04);
   display: flex; padding-bottom: var(--safe-bottom);
 }
 .tab-item {
@@ -322,6 +362,11 @@ body {
       <div class="subtitle" id="todaySubtitle"></div>
     </div>
   </div>
+  <div class="greeting-card" id="greetingCard">
+    <div class="greeting-time" id="greetingTime"></div>
+    <div class="greeting-text" id="greetingText"></div>
+    <div class="celebration" id="celebration"></div>
+  </div>
   <div id="todayGoals"></div>
   <div id="todayEmpty" class="empty-state" style="display:none">
     <div class="empty-icon">📋</div>
@@ -420,6 +465,90 @@ body {
 <div class="toast" id="toast"></div>
 
 <script>
+// ── Encouragement Messages ────────────────
+const MORNING_GREETINGS = [
+  '每一个清晨都是崭新的开始，向着目标出发吧！',
+  '自律即自由，今天的坚持是明天的底气。',
+  '不积跬步无以至千里，从完成今天的小目标开始。',
+  '你比想象中更强大，今天也要全力以赴。',
+  '把每一天都过成你喜欢的样子。',
+  '种一棵树最好的时间是十年前，其次是现在。',
+  '优秀是一种习惯，今天也不例外。',
+  '保持热爱，奔赴山海，早安追梦人！',
+  '没有凭空而来的成绩，只有持之以恒的努力。',
+  '让今天的自己成为昨天羡慕的那个人。',
+  '把努力当成一种习惯，而不是一时热血。',
+  '越努力越幸运，今天也要闪闪发光。',
+  '所有的伟大都源于一个勇敢的开始，今天就是那个开始。',
+  '别让明天的你，讨厌今天的自己。',
+  '向前走，哪怕一小步，也有新高度。',
+  '生活不会辜负每一份坚持，加油！',
+  '愿你今天的努力都能开出花来。',
+  '每天进步一点点，时间会给你最好的答案。',
+  '做自己的太阳，无需凭借谁的光。',
+  '那些看似不起眼的日复一日，终会在某天让你看到坚持的意义。',
+];
+
+const COMPLETION_PRAISES = [
+  '太棒了，全部完成！继续保持这份热情吧 🔥',
+  '完美收官！你就是自己的英雄 💪',
+  '今天的你超级自律，明天继续发光 ✨',
+  '一个不落地完成了，这种掌控感真棒 👏',
+  '又一天满分达成，你离梦想又近了一步 🎯',
+  '全部搞定！好好享受属于你的成就感吧 🎉',
+  '稳扎稳打的一天，为自己的坚持点赞 ⭐',
+  '目标清零！你值得所有的掌声和欣赏 👑',
+];
+
+const TASK_ENCOURAGEMENTS = [
+  '又完成一项，势头不错，继续！',
+  '干得漂亮，下一项等着你拿下～',
+  '👍 进度条在向你微笑',
+  '渐入佳境，保持这个节奏！',
+  '一步一个脚印，很棒！',
+];
+
+function dailySeed() {
+  const d = new Date();
+  return d.getFullYear() * 10000 + (d.getMonth()+1) * 100 + d.getDate();
+}
+
+function dailyMessage() {
+  const seed = dailySeed();
+  return MORNING_GREETINGS[seed % MORNING_GREETINGS.length];
+}
+
+function hourlyGreeting() {
+  const h = new Date().getHours();
+  if (h < 6) return '夜深了';
+  if (h < 9) return '早上好';
+  if (h < 12) return '上午好';
+  if (h < 14) return '中午好';
+  if (h < 18) return '下午好';
+  if (h < 22) return '晚上好';
+  return '夜深了';
+}
+
+function randomPraise() {
+  return COMPLETION_PRAISES[Math.floor(Math.random() * COMPLETION_PRAISES.length)];
+}
+
+function randomEncouragement() {
+  return TASK_ENCOURAGEMENTS[Math.floor(Math.random() * TASK_ENCOURAGEMENTS.length)];
+}
+
+function updateGreeting(allDoneToday) {
+  $('greetingTime').textContent = hourlyGreeting();
+  $('greetingText').textContent = dailyMessage();
+  const cel = $('celebration');
+  if (allDoneToday) {
+    cel.textContent = '🎉 ' + randomPraise();
+    cel.classList.add('show');
+  } else {
+    cel.classList.remove('show');
+  }
+}
+
 // ── Data ──────────────────────────────────
 const COLORS = ['#007aff','#34c759','#ff9500','#ff3b30','#af52de','#5ac8fa','#ff2d55','#8e8e93'];
 let goals = [];
@@ -516,7 +645,9 @@ function renderToday() {
   }).join('');
 
   const total = activeGoals.length;
+  const allDone = total > 0 && allDoneCount === total;
   sub.textContent = total ? `共 ${total} 个目标 · 已完成 ${allDoneCount} 个` : '';
+  updateGreeting(allDone);
 }
 
 function esc(s) {
@@ -534,6 +665,7 @@ function toggleCard(goalId) {
 function toggleTask(goalId, taskIdx) {
   const rec = getTodayRecord(goalId);
   const comp = [...(rec.taskCompletions || [])];
+  const wasDone = comp[taskIdx];
   comp[taskIdx] = !comp[taskIdx];
   setTodayRecord(goalId, { ...rec, taskCompletions: comp });
 
@@ -545,6 +677,8 @@ function toggleTask(goalId, taskIdx) {
     if (comp[taskIdx]) {
       item.classList.add('done');
       check.classList.add('done');
+      // Random encouragement on task completion
+      if (Math.random() < 0.5) showToast(randomEncouragement());
     } else {
       item.classList.remove('done');
       check.classList.remove('done');
@@ -817,6 +951,7 @@ function updateDateDisplay() {
 function init() {
   load();
   updateDateDisplay();
+  updateGreeting(false);
   renderToday();
   renderGoals();
   renderCalendar();
