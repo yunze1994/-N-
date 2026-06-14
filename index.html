@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f2f2f7">
+<title>每日目标</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%23007aff' width='100' height='100' rx='22'/><text x='50' y='68' font-size='52' text-anchor='middle' fill='white'>✓</text></svg>">
+<style>
+:root {
+  --bg: #f2f2f7;
+  --card: #ffffff;
+  --text: #1c1c1e;
+  --secondary: #8e8e93;
+  --separator: #e5e5ea;
+  --blue: #007aff;
+  --green: #34c759;
+  --red: #ff3b30;
+  --orange: #ff9500;
+  --purple: #af52de;
+  --teal: #5ac8fa;
+  --pink: #ff2d55;
+  --radius: 14px;
+  --shadow: 0 1px 3px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.06);
+  --tab-height: 84px;
+  --safe-bottom: env(safe-area-inset-bottom, 20px);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  user-select: none;
+  min-height: 100vh;
+  padding-bottom: calc(var(--tab-height) + var(--safe-bottom));
+}
+
+/* Status Bar */
+.status-bar {
+  padding: 12px 20px 8px;
+  padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  display: flex; align-items: center; justify-content: space-between;
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(242,242,247,0.8);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+}
+.status-bar .date-display { font-size: 13px; color: var(--secondary); font-weight: 500; }
+.status-bar .weekday { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+
+/* Page Container */
+.page { display: none; padding: 0 16px; animation: fadeIn 0.25s ease; }
+.page.active { display: block; }
+@keyframes fadeIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+
+/* Section Header */
+.section-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 20px 0 8px;
+}
+.section-header h2 { font-size: 28px; font-weight: 700; letter-spacing: -0.5px; }
+.section-header .subtitle { font-size: 14px; color: var(--secondary); margin-top: 2px; }
+
+/* Goal Card */
+.goal-card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin-bottom: 10px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border: 1px solid transparent;
+  position: relative;
+  overflow: hidden;
+}
+.goal-card:active { transform: scale(0.985); }
+.goal-card .card-header {
+  display: flex; align-items: center; gap: 12px;
+}
+.goal-card .icon-circle {
+  width: 40px; height: 40px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; flex-shrink: 0;
+}
+.goal-card .card-info { flex:1; min-width:0; }
+.goal-card .card-title { font-size: 17px; font-weight: 600; }
+.goal-card .card-time { font-size: 13px; color: var(--secondary); margin-top: 2px; }
+.goal-card .card-arrow {
+  font-size: 14px; color: var(--secondary);
+  transition: transform 0.25s ease;
+}
+.goal-card.expanded .card-arrow { transform: rotate(180deg); }
+
+/* Progress Bar */
+.progress-wrap { height: 3px; background: #e9e9ef; border-radius: 2px; margin-top: 12px; overflow: hidden; }
+.progress-bar { height: 100%; background: var(--green); border-radius: 2px; transition: width 0.3s ease; }
+
+/* Task List */
+.task-list { display: none; margin-top: 12px; border-top: 1px solid var(--separator); padding-top: 10px; }
+.goal-card.expanded .task-list { display: block; }
+.task-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 0; font-size: 15px; cursor: pointer;
+}
+.task-item + .task-item { border-top: 0.5px solid #f0f0f5; }
+.task-check {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 2px solid #c7c7cc; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.2s ease; font-size: 12px; color: white;
+}
+.task-check.done { background: var(--green); border-color: var(--green); }
+.task-item.done .task-text { color: #c7c7cc; text-decoration: line-through; }
+
+/* Today Complete Badge */
+.complete-badge {
+  position: absolute; top: -1px; right: -1px;
+  width: 28px; height: 28px;
+  background: var(--green); border-radius: 0 13px 0 13px;
+  display: flex; align-items: center; justify-content: center;
+  color: white; font-size: 14px; font-weight: 600;
+}
+
+/* Empty State */
+.empty-state {
+  text-align: center; padding: 60px 40px; color: var(--secondary);
+}
+.empty-state .empty-icon { font-size: 48px; margin-bottom: 12px; opacity: 0.6; }
+.empty-state .empty-title { font-size: 17px; font-weight: 600; margin-bottom: 6px; color: #3a3a3c; }
+.empty-state .empty-desc { font-size: 14px; line-height: 1.5; }
+
+/* FAB */
+.fab {
+  position: fixed; bottom: calc(var(--tab-height) + var(--safe-bottom) + 20px);
+  right: 20px; width: 52px; height: 52px; border-radius: 50%;
+  background: var(--blue); color: white; border: none; font-size: 28px;
+  box-shadow: 0 4px 12px rgba(0,122,255,0.35);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; z-index: 50; transition: all 0.2s ease;
+}
+.fab:active { transform: scale(0.9); opacity: 0.8; }
+
+/* Tab Bar */
+.tab-bar {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
+  background: rgba(249,249,249,0.85);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-top: 0.5px solid rgba(0,0,0,0.1);
+  display: flex; padding-bottom: var(--safe-bottom);
+}
+.tab-item {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  gap: 4px; padding: 8px 0 4px; cursor: pointer;
+  transition: color 0.15s ease; color: var(--secondary);
+}
+.tab-item.active { color: var(--blue); }
+.tab-item .tab-icon { font-size: 24px; }
+.tab-item .tab-label { font-size: 10px; font-weight: 500; }
+
+/* Sheet Modal */
+.sheet-overlay {
+  position: fixed; inset: 0; z-index: 200;
+  background: rgba(0,0,0,0.35); opacity: 0; visibility: hidden;
+  transition: all 0.3s ease;
+}
+.sheet-overlay.show { opacity: 1; visibility: visible; }
+.sheet {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 201;
+  background: #f2f2f7; border-radius: 20px 20px 0 0;
+  padding: 0 20px 30px; padding-bottom: calc(30px + var(--safe-bottom));
+  transform: translateY(100%); transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+  max-height: 85vh; overflow-y: auto;
+}
+.sheet-overlay.show + .sheet { transform: translateY(0); }
+.sheet-handle {
+  width: 36px; height: 5px; background: #d1d1d6; border-radius: 3px;
+  margin: 10px auto 16px;
+}
+.sheet h3 { font-size: 20px; font-weight: 700; text-align: center; margin-bottom: 18px; }
+
+/* Form */
+.form-group { margin-bottom: 16px; }
+.form-label { font-size: 13px; font-weight: 600; color: var(--secondary); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: block; }
+.form-input {
+  width: 100%; padding: 12px 14px; border: none; border-radius: 10px;
+  font-size: 16px; font-family: inherit; background: white;
+  color: var(--text); -webkit-appearance: none;
+}
+.form-input:focus { outline: none; box-shadow: 0 0 0 3px rgba(0,122,255,0.2); }
+.form-row { display: flex; gap: 10px; }
+.form-row > * { flex: 1; }
+
+/* Task Input Row */
+.task-input-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+.task-input-row .form-input { flex: 1; }
+.task-input-row .btn-del {
+  width: 32px; height: 32px; border-radius: 50%; border: none;
+  background: #fee; color: var(--red); font-size: 18px; cursor: pointer;
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+}
+.btn-add-task {
+  background: none; border: 1px dashed #c7c7cc; border-radius: 10px;
+  padding: 10px; width: 100%; font-size: 15px; color: var(--blue);
+  cursor: pointer; font-family: inherit; margin-top: 4px;
+}
+
+/* Color Picker */
+.color-options { display: flex; gap: 10px; flex-wrap: wrap; }
+.color-dot {
+  width: 36px; height: 36px; border-radius: 50%; cursor: pointer;
+  border: 3px solid transparent; transition: all 0.15s ease;
+}
+.color-dot.selected { border-color: var(--text); transform: scale(1.1); }
+
+/* Buttons */
+.btn-primary {
+  width: 100%; padding: 14px; border: none; border-radius: 12px;
+  background: var(--blue); color: white; font-size: 17px; font-weight: 600;
+  font-family: inherit; cursor: pointer; margin-top: 8px;
+}
+.btn-primary:active { opacity: 0.7; }
+.btn-danger {
+  width: 100%; padding: 14px; border: none; border-radius: 12px;
+  background: transparent; color: var(--red); font-size: 17px; font-weight: 500;
+  font-family: inherit; cursor: pointer; margin-top: 4px;
+}
+
+/* Calendar */
+.calendar-nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 0 16px;
+}
+.calendar-nav .month-label { font-size: 20px; font-weight: 700; }
+.calendar-nav button {
+  width: 36px; height: 36px; border-radius: 50%; border: none;
+  background: white; font-size: 16px; cursor: pointer;
+  box-shadow: var(--shadow); color: var(--blue);
+}
+.calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; }
+.calendar-grid .day-label { font-size: 11px; color: var(--secondary); padding: 4px 0; font-weight: 600; }
+.calendar-grid .day-cell {
+  aspect-ratio: 1; border-radius: 10px; display: flex;
+  align-items: center; justify-content: center; font-size: 15px;
+  font-weight: 500; cursor: pointer; transition: all 0.15s ease;
+  position: relative; background: white;
+}
+.day-cell.today { box-shadow: 0 0 0 2px var(--blue); color: var(--blue); font-weight: 700; }
+.day-cell.other-month { color: #c7c7cc; background: transparent; }
+.day-cell.other-month.done { opacity: 0.5; }
+.day-cell.done { background: #dff7e5; color: #1b8a3d; }
+.day-cell.all-done { background: var(--green); color: white; font-weight: 700; }
+.day-cell:active { transform: scale(0.9); }
+
+/* Goal list page cards */
+.goal-list-card {
+  background: var(--card); border-radius: var(--radius); padding: 14px 16px;
+  margin-bottom: 8px; box-shadow: var(--shadow);
+  display: flex; align-items: center; gap: 12px;
+}
+.goal-list-card .card-body { flex: 1; }
+.goal-list-card .card-body .title { font-size: 16px; font-weight: 600; }
+.goal-list-card .card-body .meta { font-size: 13px; color: var(--secondary); margin-top: 3px; }
+.goal-list-card .card-actions { display: flex; gap: 8px; }
+.goal-list-card .btn-icon {
+  width: 34px; height: 34px; border-radius: 50%; border: none;
+  font-size: 16px; cursor: pointer; background: #f2f2f7;
+}
+
+/* History popup */
+.history-overlay {
+  position: fixed; inset: 0; z-index: 150;
+  background: rgba(0,0,0,0.3); display: none;
+  align-items: center; justify-content: center;
+}
+.history-overlay.show { display: flex; }
+.history-popup {
+  background: white; border-radius: 20px; padding: 24px; width: 300px;
+  max-height: 70vh; overflow-y: auto;
+}
+.history-popup h4 { font-size: 17px; margin-bottom: 14px; text-align: center; }
+.history-popup .record-row {
+  display: flex; align-items: center; gap: 10px; padding: 8px 0;
+}
+.history-popup .record-row + .record-row { border-top: 0.5px solid #eee; }
+.history-popup .record-check {
+  width: 20px; height: 20px; border-radius: 50%; font-size: 12px;
+  display: flex; align-items: center; justify-content: center;
+}
+.history-popup .record-check.done { background: var(--green); color: white; }
+.history-popup .record-check.miss { background: #eee; color: #aaa; }
+
+/* Toast */
+.toast {
+  position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
+  background: #1c1c1e; color: white; padding: 10px 20px;
+  border-radius: 20px; font-size: 14px; font-weight: 600;
+  z-index: 999; opacity: 0; transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- Status Bar -->
+<div class="status-bar">
+  <span class="date-display" id="dateDisplay"></span>
+  <span class="weekday" id="weekday"></span>
+</div>
+
+<!-- Today Page -->
+<div class="page active" id="page-today">
+  <div class="section-header">
+    <div>
+      <h2>今日打卡</h2>
+      <div class="subtitle" id="todaySubtitle"></div>
+    </div>
+  </div>
+  <div id="todayGoals"></div>
+  <div id="todayEmpty" class="empty-state" style="display:none">
+    <div class="empty-icon">📋</div>
+    <div class="empty-title">还没有目标</div>
+    <div class="empty-desc">去「目标」页面创建你的第一个每日目标吧</div>
+  </div>
+</div>
+
+<!-- Goals Page -->
+<div class="page" id="page-goals">
+  <div class="section-header">
+    <div>
+      <h2>管理目标</h2>
+      <div class="subtitle" id="goalsCount">0 个目标</div>
+    </div>
+  </div>
+  <div id="goalList"></div>
+  <div id="goalsEmpty" class="empty-state" style="display:none">
+    <div class="empty-icon">🎯</div>
+    <div class="empty-title">还没有目标</div>
+    <div class="empty-desc">点击右下角 + 创建目标，设定每日任务</div>
+  </div>
+</div>
+
+<!-- Calendar Page -->
+<div class="page" id="page-calendar">
+  <div class="section-header">
+    <h2>打卡记录</h2>
+  </div>
+  <div class="calendar-nav">
+    <button id="calPrev">◀</button>
+    <span class="month-label" id="calMonth"></span>
+    <button id="calNext">▶</button>
+  </div>
+  <div class="calendar-grid" id="calendarGrid"></div>
+</div>
+
+<!-- FAB -->
+<button class="fab" id="fabAdd" title="新建目标">+</button>
+
+<!-- Tab Bar -->
+<div class="tab-bar">
+  <div class="tab-item active" data-page="today">
+    <span class="tab-icon">☀️</span>
+    <span class="tab-label">今日</span>
+  </div>
+  <div class="tab-item" data-page="goals">
+    <span class="tab-icon">📝</span>
+    <span class="tab-label">目标</span>
+  </div>
+  <div class="tab-item" data-page="calendar">
+    <span class="tab-icon">📅</span>
+    <span class="tab-label">日历</span>
+  </div>
+</div>
+
+<!-- Sheet Modal -->
+<div class="sheet-overlay" id="sheetOverlay"></div>
+<div class="sheet" id="sheet">
+  <div class="sheet-handle"></div>
+  <h3 id="sheetTitle">新建目标</h3>
+  <div class="form-group">
+    <label class="form-label">目标名称</label>
+    <input class="form-input" id="goalTitle" placeholder="例如：晨间阅读" maxlength="30">
+  </div>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">提醒时间</label>
+      <input class="form-input" type="time" id="goalTime" value="08:00">
+    </div>
+    <div class="form-group">
+      <label class="form-label">图标</label>
+      <input class="form-input" id="goalIcon" placeholder="📖" maxlength="2" style="text-align:center;font-size:24px;padding:6px;">
+    </div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">颜色</label>
+    <div class="color-options" id="colorPicker"></div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">任务列表</label>
+    <div id="taskInputs"></div>
+    <button class="btn-add-task" id="btnAddTask">+ 添加任务</button>
+  </div>
+  <input type="hidden" id="editGoalId">
+  <button class="btn-primary" id="btnSaveGoal">保存</button>
+  <button class="btn-danger" id="btnDeleteGoal" style="display:none">删除目标</button>
+</div>
+
+<!-- History Popup -->
+<div class="history-overlay" id="historyOverlay">
+  <div class="history-popup" id="historyPopup"></div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ── Data ──────────────────────────────────
+const COLORS = ['#007aff','#34c759','#ff9500','#ff3b30','#af52de','#5ac8fa','#ff2d55','#8e8e93'];
+let goals = [];
+let records = {};
+let currentTab = 'today';
+let editingGoalId = null;
+
+function todayStr() { return new Date().toISOString().slice(0,10); }
+
+function load() {
+  try {
+    goals = JSON.parse(localStorage.goals || '[]');
+    records = JSON.parse(localStorage.records || '{}');
+  } catch(e) { goals = []; records = {}; }
+}
+function save() {
+  localStorage.goals = JSON.stringify(goals);
+  localStorage.records = JSON.stringify(records);
+}
+
+// ── Helpers ───────────────────────────────
+function $(id) { return document.getElementById(id); }
+function showToast(msg) {
+  const t = $('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function getTodayRecord(goalId) {
+  const day = records[todayStr()] || {};
+  return day[goalId] || { taskCompletions: [] };
+}
+function setTodayRecord(goalId, rec) {
+  if (!records[todayStr()]) records[todayStr()] = {};
+  records[todayStr()][goalId] = rec;
+  save();
+}
+
+function goalProgress(goalId) {
+  const goal = goals.find(g => g.id === goalId);
+  if (!goal) return { done: 0, total: 0, allDone: false };
+  const tasks = goal.tasks || [];
+  if (!tasks.length) return { done: 0, total: 0, allDone: true };
+  const rec = getTodayRecord(goalId);
+  const comp = rec.taskCompletions || [];
+  let done = 0;
+  tasks.forEach((_, i) => { if (comp[i]) done++; });
+  return { done, total: tasks.length, allDone: done === tasks.length };
+}
+
+// ── Today Page ────────────────────────────
+function renderToday() {
+  const activeGoals = goals.filter(g => g.active !== false);
+  const container = $('todayGoals');
+  const empty = $('todayEmpty');
+  const sub = $('todaySubtitle');
+
+  if (!activeGoals.length) {
+    container.innerHTML = '';
+    empty.style.display = '';
+    sub.textContent = '';
+    return;
+  }
+  empty.style.display = 'none';
+
+  let allDoneCount = 0;
+  container.innerHTML = activeGoals.map(g => {
+    const p = goalProgress(g.id);
+    if (p.total > 0 && p.allDone) allDoneCount++;
+    const pct = p.total ? Math.round(p.done / p.total * 100) : 0;
+    return `
+      <div class="goal-card${p.total>0 && p.allDone ? ' expanded' : ''}" data-goal="${g.id}" id="card-${g.id}">
+        ${p.total > 0 && p.allDone ? '<div class="complete-badge">✓</div>' : ''}
+        <div class="card-header" onclick="toggleCard('${g.id}')">
+          <div class="icon-circle" style="background:${g.color || '#007aff'}20; color:${g.color || '#007aff'}">${g.icon || '🎯'}</div>
+          <div class="card-info">
+            <div class="card-title">${esc(g.title)}</div>
+            <div class="card-time">⏰ ${g.time || '全天'} · ${p.done}/${p.total} 项</div>
+          </div>
+          <span class="card-arrow">▼</span>
+        </div>
+        ${p.total > 0 ? `<div class="progress-wrap"><div class="progress-bar" style="width:${pct}%"></div></div>` : ''}
+        <div class="task-list">
+          ${(g.tasks || []).map((t, i) => `
+            <div class="task-item${getTodayRecord(g.id).taskCompletions?.[i] ? ' done' : ''}" onclick="toggleTask('${g.id}', ${i})">
+              <div class="task-check${getTodayRecord(g.id).taskCompletions?.[i] ? ' done' : ''}">✓</div>
+              <span class="task-text">${esc(t.text)}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  const total = activeGoals.length;
+  sub.textContent = total ? `共 ${total} 个目标 · 已完成 ${allDoneCount} 个` : '';
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function toggleCard(goalId) {
+  const card = document.getElementById('card-' + goalId);
+  if (!card) return;
+  card.classList.toggle('expanded');
+}
+
+function toggleTask(goalId, taskIdx) {
+  const rec = getTodayRecord(goalId);
+  const comp = [...(rec.taskCompletions || [])];
+  comp[taskIdx] = !comp[taskIdx];
+  setTodayRecord(goalId, { ...rec, taskCompletions: comp });
+
+  // Animate
+  const card = document.getElementById('card-' + goalId);
+  if (card) {
+    const item = card.querySelectorAll('.task-item')[taskIdx];
+    const check = card.querySelectorAll('.task-check')[taskIdx];
+    if (comp[taskIdx]) {
+      item.classList.add('done');
+      check.classList.add('done');
+    } else {
+      item.classList.remove('done');
+      check.classList.remove('done');
+    }
+  }
+  renderToday();
+}
+
+// ── Goals Page ────────────────────────────
+function renderGoals() {
+  const container = $('goalList');
+  const empty = $('goalsEmpty');
+  const count = $('goalsCount');
+
+  if (!goals.length) {
+    container.innerHTML = '';
+    empty.style.display = '';
+    count.textContent = '0 个目标';
+    return;
+  }
+  empty.style.display = 'none';
+  count.textContent = goals.length + ' 个目标';
+
+  container.innerHTML = goals.map(g => `
+    <div class="goal-list-card">
+      <div class="icon-circle" style="background:${g.color || '#007aff'}20; color:${g.color || '#007aff'}">${g.icon || '🎯'}</div>
+      <div class="card-body">
+        <div class="title">${esc(g.title)}</div>
+        <div class="meta">⏰ ${g.time || '全天'} · ${(g.tasks||[]).length} 项任务</div>
+      </div>
+      <div class="card-actions">
+        <button class="btn-icon" onclick="editGoal('${g.id}')">✏️</button>
+        <button class="btn-icon" onclick="deleteGoal('${g.id}')" style="color:var(--red)">🗑</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function openSheet(goalId) {
+  editingGoalId = goalId;
+  const sheet = $('sheet');
+  const overlay = $('sheetOverlay');
+  const title = $('sheetTitle');
+  const btnDel = $('btnDeleteGoal');
+
+  if (goalId) {
+    const g = goals.find(x => x.id === goalId);
+    if (!g) return;
+    title.textContent = '编辑目标';
+    btnDel.style.display = '';
+    $('goalTitle').value = g.title;
+    $('goalTime').value = g.time || '08:00';
+    $('goalIcon').value = g.icon || '🎯';
+    $('editGoalId').value = goalId;
+    renderTaskInputs(g.tasks || []);
+    selectColor(g.color || COLORS[0]);
+  } else {
+    title.textContent = '新建目标';
+    btnDel.style.display = 'none';
+    $('goalTitle').value = '';
+    $('goalTime').value = '08:00';
+    $('goalIcon').value = '🎯';
+    $('editGoalId').value = '';
+    renderTaskInputs([]);
+    selectColor(COLORS[0]);
+  }
+
+  overlay.classList.add('show');
+}
+
+function closeSheet() {
+  $('sheetOverlay').classList.remove('show');
+  editingGoalId = null;
+}
+
+function editGoal(id) { openSheet(id); }
+function deleteGoal(id) {
+  if (!confirm('确认删除这个目标？历史记录将保留。')) return;
+  goals = goals.filter(g => g.id !== id);
+  save();
+  closeSheet();
+  renderToday();
+  renderGoals();
+  renderCalendar();
+}
+
+function saveGoal() {
+  const title = $('goalTitle').value.trim();
+  if (!title) { showToast('请输入目标名称'); return; }
+
+  const time = $('goalTime').value;
+  const icon = $('goalIcon').value || '🎯';
+  const color = document.querySelector('.color-dot.selected')?.dataset.color || COLORS[0];
+  const taskInputs = document.querySelectorAll('#taskInputs .task-input-row input');
+  const tasks = [];
+  taskInputs.forEach(inp => {
+    const v = inp.value.trim();
+    if (v) tasks.push({ id: genId(), text: v });
+  });
+
+  const id = $('editGoalId').value;
+  if (id) {
+    const g = goals.find(x => x.id === id);
+    if (g) {
+      // Preserve existing task IDs where possible
+      const oldTasks = g.tasks || [];
+      const merged = tasks.map((t, i) => {
+        if (oldTasks[i]) return { ...t, id: oldTasks[i].id };
+        return t;
+      });
+      Object.assign(g, { title, time, icon, color, tasks: merged });
+    }
+  } else {
+    goals.push({ id: genId(), title, time, icon, color, tasks, active: true });
+  }
+
+  save();
+  closeSheet();
+  renderToday();
+  renderGoals();
+  renderCalendar();
+  showToast(id ? '目标已更新' : '目标已创建');
+}
+
+function genId() { return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function selectColor(color) {
+  document.querySelectorAll('.color-dot').forEach(d => d.classList.toggle('selected', d.dataset.color === color));
+}
+
+// ── Sheet Task Inputs ─────────────────────
+function renderTaskInputs(tasks) {
+  const container = $('taskInputs');
+  if (!tasks.length) {
+    container.innerHTML = `<div class="task-input-row"><input class="form-input" placeholder="任务描述" maxlength="40"><button class="btn-del" onclick="removeTaskInput(this)">−</button></div>`;
+    return;
+  }
+  container.innerHTML = tasks.map(t => `
+    <div class="task-input-row">
+      <input class="form-input" value="${esc(t.text)}" placeholder="任务描述" maxlength="40">
+      <button class="btn-del" onclick="removeTaskInput(this)">−</button>
+    </div>
+  `).join('');
+}
+
+function removeTaskInput(btn) {
+  const rows = document.querySelectorAll('#taskInputs .task-input-row');
+  if (rows.length <= 1) return;
+  btn.closest('.task-input-row').remove();
+}
+
+// ── Calendar ──────────────────────────────
+let calYear, calMonth;
+function renderCalendar() {
+  const now = new Date();
+  if (calYear == null) { calYear = now.getFullYear(); calMonth = now.getMonth(); }
+
+  $('calMonth').textContent = calYear + '年 ' + (calMonth + 1) + '月';
+
+  const labels = ['日','一','二','三','四','五','六'];
+  const firstDay = new Date(calYear, calMonth, 1).getDay();
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const daysInPrev = new Date(calYear, calMonth, 0).getDate();
+
+  let html = labels.map(l => `<div class="day-label">${l}</div>`).join('');
+
+  // Prev month
+  for (let i = firstDay - 1; i >= 0; i--) {
+    const d = daysInPrev - i;
+    const ds = fmtDate(calYear, calMonth - 1, d);
+    html += renderDayCell(d, 'other-month', ds);
+  }
+
+  // Current month
+  const today = todayStr();
+  for (let d = 1; d <= daysInMonth; d++) {
+    const ds = fmtDate(calYear, calMonth, d);
+    html += renderDayCell(d, '', ds, ds === today);
+  }
+
+  // Next month
+  const remaining = 42 - (firstDay + daysInMonth);
+  for (let d = 1; d <= remaining; d++) {
+    const ds = fmtDate(calYear, calMonth + 1, d);
+    html += renderDayCell(d, 'other-month', ds);
+  }
+
+  $('calendarGrid').innerHTML = html;
+}
+
+function fmtDate(y, m, d) {
+  const dt = new Date(y, m, d);
+  return dt.toISOString().slice(0, 10);
+}
+
+function renderDayCell(d, cls, dateStr, isToday) {
+  const dayRec = records[dateStr];
+  let statusCls = cls;
+  if (dayRec) {
+    let allDone = true, hasAny = false;
+    for (const gid in dayRec) {
+      const g = goals.find(x => x.id === gid);
+      if (!g || !g.tasks || !g.tasks.length) continue;
+      hasAny = true;
+      const comp = dayRec[gid].taskCompletions || [];
+      const ok = g.tasks.every((_, i) => comp[i]);
+      if (!ok) allDone = false;
+    }
+    if (hasAny) {
+      statusCls += allDone ? ' all-done' : ' done';
+    }
+  }
+  if (isToday) statusCls += ' today';
+  return `<div class="day-cell${statusCls}" data-date="${dateStr}" onclick="showDayDetail('${dateStr}')">${d}</div>`;
+}
+
+function showDayDetail(dateStr) {
+  const dayRec = records[dateStr] || {};
+  const overlay = $('historyOverlay');
+  const popup = $('historyPopup');
+
+  let html = `<h4>${dateStr}</h4>`;
+  let hasContent = false;
+
+  goals.forEach(g => {
+    if (!g.tasks || !g.tasks.length) return;
+    const rec = dayRec[g.id];
+    html += `<div style="font-weight:600;margin-top:10px;font-size:14px;">${g.icon || ''} ${esc(g.title)}</div>`;
+    g.tasks.forEach((t, i) => {
+      const done = rec?.taskCompletions?.[i];
+      html += `
+        <div class="record-row">
+          <div class="record-check${done ? ' done' : ' miss'}">${done ? '✓' : '−'}</div>
+          <span style="font-size:14px;${done ? '' : 'color:#8e8e93'}">${esc(t.text)}</span>
+        </div>
+      `;
+    });
+    hasContent = true;
+  });
+
+  if (!hasContent) html += '<div style="text-align:center;color:#8e8e93;padding:20px;">当天无记录</div>';
+
+  popup.innerHTML = html;
+  overlay.classList.add('show');
+}
+
+// ── Navigation ────────────────────────────
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
+
+  $('page-' + tab).classList.add('active');
+  document.querySelector(`.tab-item[data-page="${tab}"]`).classList.add('active');
+
+  $('fabAdd').style.display = tab === 'goals' ? '' : 'none';
+
+  if (tab === 'today') renderToday();
+  if (tab === 'calendar') renderCalendar();
+}
+
+// ── Date Display ──────────────────────────
+function updateDateDisplay() {
+  const now = new Date();
+  const weekdays = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+  $('dateDisplay').textContent = now.getFullYear() + '年' + (now.getMonth()+1) + '月' + now.getDate() + '日';
+  $('weekday').textContent = weekdays[now.getDay()];
+}
+
+// ── Init ──────────────────────────────────
+function init() {
+  load();
+  updateDateDisplay();
+  renderToday();
+  renderGoals();
+  renderCalendar();
+
+  // Color picker
+  $('colorPicker').innerHTML = COLORS.map(c => `
+    <div class="color-dot" style="background:${c}" data-color="${c}" onclick="selectColor('${c}')"></div>
+  `).join('');
+
+  // Tab clicks
+  document.querySelectorAll('.tab-item').forEach(el => {
+    el.addEventListener('click', () => switchTab(el.dataset.page));
+  });
+
+  // FAB
+  $('fabAdd').addEventListener('click', () => openSheet(null));
+
+  // Sheet overlay
+  $('sheetOverlay').addEventListener('click', closeSheet);
+
+  // Save
+  $('btnSaveGoal').addEventListener('click', saveGoal);
+  $('btnDeleteGoal').addEventListener('click', () => {
+    const id = $('editGoalId').value;
+    if (id) deleteGoal(id);
+  });
+
+  // Add task in sheet
+  $('btnAddTask').addEventListener('click', () => {
+    const container = $('taskInputs');
+    const row = document.createElement('div');
+    row.className = 'task-input-row';
+    row.innerHTML = `<input class="form-input" placeholder="任务描述" maxlength="40"><button class="btn-del" onclick="removeTaskInput(this)">−</button>`;
+    container.appendChild(row);
+    row.querySelector('input').focus();
+  });
+
+  // Calendar nav
+  $('calPrev').addEventListener('click', () => {
+    calMonth--;
+    if (calMonth < 0) { calMonth = 11; calYear--; }
+    renderCalendar();
+  });
+  $('calNext').addEventListener('click', () => {
+    calMonth++;
+    if (calMonth > 11) { calMonth = 0; calYear++; }
+    renderCalendar();
+  });
+
+  // History overlay close
+  $('historyOverlay').addEventListener('click', function(e) {
+    if (e.target === this) this.classList.remove('show');
+  });
+
+  // Swipe down on sheet
+  let startY = 0;
+  $('sheet').addEventListener('touchstart', e => { startY = e.touches[0].clientY; });
+  $('sheet').addEventListener('touchmove', e => {
+    const dy = e.touches[0].clientY - startY;
+    if (dy > 80) closeSheet();
+  });
+
+  // Check for day change
+  setInterval(() => {
+    const newDate = todayStr();
+    if (dateDisplay._date !== newDate) {
+      dateDisplay._date = newDate;
+      updateDateDisplay();
+      renderToday();
+      renderCalendar();
+    }
+  }, 60000);
+}
+
+document.addEventListener('DOMContentLoaded', init);
+
+// Register Service Worker
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js');
+}
+</script>
+</body>
+</html>
